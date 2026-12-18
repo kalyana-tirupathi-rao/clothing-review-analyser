@@ -10,6 +10,7 @@ loaded, the app trains the same model itself on start-up.)
 """
 import os
 
+import altair as alt
 import joblib
 import pandas as pd
 import streamlit as st
@@ -101,12 +102,21 @@ if st.button('Predict', type='primary'):
     words = pd.DataFrame(exp.as_list(), columns=['word', 'weight'])
     words['pushes towards'] = words['weight'].apply(lambda w: '👍 recommend' if w > 0 else '👎 not recommend')
     words['strength'] = words['weight'].abs().round(3)
+    words = words.sort_values('strength', ascending=False).reset_index(drop=True)
 
     st.subheader('Why?')
     st.write('Words that pushed the prediction most (LIME explanation):')
     st.dataframe(words[['word', 'pushes towards', 'strength']], hide_index=True, width='stretch')
-    st.bar_chart(words.set_index('word')['weight'], horizontal=True)
-    st.caption('Positive weight → pushes towards "recommend"; negative → towards "not recommend".')
+    # strongest word at the top; green pushes towards "recommend", red towards "not recommend"
+    chart = alt.Chart(words).mark_bar().encode(
+        x=alt.X('weight:Q', title='weight (← not recommend | recommend →)'),
+        y=alt.Y('word:N', sort=alt.SortField('strength', order='descending'), title=None),
+        color=alt.Color('pushes towards:N', legend=None,
+                        scale=alt.Scale(domain=['👍 recommend', '👎 not recommend'], range=['#2e9e5b', '#d64545'])),
+        tooltip=['word', 'pushes towards', 'strength'],
+    )
+    st.altair_chart(chart, width='stretch')
+    st.caption('Strongest word at the top. 🟩 Green pushes towards "recommend"; 🟥 red pushes towards "not recommend".')
 
 with st.expander('About this model'):
     st.markdown(

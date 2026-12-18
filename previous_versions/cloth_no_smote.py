@@ -1,0 +1,319 @@
+import pandas as pd
+import numpy as np
+from collections import Counter
+
+# visualisation
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# NPL
+from textblob import TextBlob
+import nltk
+from nltk.tokenize import word_tokenize
+from nltk.util import ngrams
+from nltk.corpus import stopwords 
+from nltk.stem import WordNetLemmatizer
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import TfidfTransformer
+
+# Machine Learning
+from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GridSearchCV
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.metrics import confusion_matrix
+from sklearn.metrics import ConfusionMatrixDisplay
+from sklearn.metrics import classification_report
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from imblearn.over_sampling import SMOTE
+import shap
+from lime import lime_text
+from sklearn.pipeline import make_pipeline
+from lime.lime_text import LimeTextExplainer
+
+import warnings
+warnings.filterwarnings("ignore")
+
+# NLTK data needed for tokenizing, stopwords and lemmatizing (downloads once)
+for _pkg in ['punkt', 'punkt_tab', 'stopwords', 'wordnet']:
+    nltk.download(_pkg, quiet=True)
+
+
+# Reading the data
+df = pd.read_csv('Womens Clothing E-Commerce Reviews.csv')
+df.head()
+
+# Inspecting the variables
+df.info()
+
+# Drop the first column, which has the duplicate index information
+df = df.drop(['Unnamed: 0'],axis=1)
+
+
+# Fill the missing values with blank from the ‘Review Text’ column 
+df['Review Text'].fillna('',inplace=True)
+
+# Create new variables
+# review length
+df['Character Count']= df['Review Text'].apply(len)
+
+
+# polarity
+df['Polarity Score'] = df['Review Text'].apply(lambda x: TextBlob(x).sentiment.polarity)
+
+# add sentiment columns
+df['Sentiment']=''
+df.loc[df['Polarity Score']>0,'Sentiment']='Positive'
+df.loc[df['Polarity Score']==0,'Sentiment']='Neutral'
+df.loc[df['Polarity Score']<0,'Sentiment']='Negative'
+
+# text preprocessing
+lemmatizer = WordNetLemmatizer()
+_SW = set(stopwords.words('english'))
+def remove_noise(text):
+    # leave only the lovercase and alpha letters without stopwords
+    tokens = [w for w in word_tokenize(text.lower()) if w.isalpha()]
+    no_stops = [t for t in tokens if t not in _SW]
+    lemmatized = [lemmatizer.lemmatize(t) for t in no_stops]
+    return lemmatized
+
+df['Filtered Review']=df['Review Text'].astype(str).apply(remove_noise)
+
+df.head()
+
+#Correlation Matrix for All Women Clothing Review Factors
+plt.figure(figsize=[9,6])
+_ = sns.heatmap(df.corr(numeric_only=True), annot=True, fmt=".2f",cbar_kws={'label': 'Correlation Coefficient'})
+plt.title("Correlation Matrix for All Women Clothing Review Factors")
+plt.xticks(rotation=45)
+plt.show()
+
+# overall age distribution
+sns.set()
+sns.histplot(df.Age, kde=True)
+plt.xlabel('Age')
+plt.ylabel('Density')
+plt.title('Number of reviews per age')
+plt.show()
+
+# the relationship between Positive Feedback vs Age
+sns.jointplot(x=df['Positive Feedback Count'],y=df.Age,kind='reg')
+plt.show()
+
+
+# the total number of clothing ID 
+print('the total number of Clothing ID in this dataset is: '+str(len(df['Clothing ID'].value_counts())))
+
+# the top 30 clothing ID
+plt.figure(figsize=(12, 6))
+df['Clothing ID'].value_counts()[:30].plot(kind='bar')
+plt.xticks(rotation=45)
+plt.xlabel('Clothing ID')
+plt.ylabel('Count')
+plt.title('Top 30 reviewed Clothing ID')
+plt.show()
+
+# find what is the most popular reivewing items
+df1=df[df['Clothing ID'].isin([1078,863,1094])]['Class Name'].unique()
+print('the most popular riewing items are : '+ str(df1))
+
+# overal infro of the top reivewing items
+df[df['Clothing ID'].isin([1078, 862,1094])].describe().drop('count',axis=0).drop('Clothing ID',axis =1)
+
+# overall Rating and Recommended IND distribution
+plt.figure(figsize=(12,4))
+plt.subplot(1,2,1)
+sns.countplot(x=df.Rating)
+plt.title('Rating Distribution')
+plt.subplot(1,2,2)
+sns.countplot(x=df['Recommended IND'])
+plt.title('Recommended IND Distribution')
+plt.show()
+
+# Numbers of Rating by Recimmended IND
+plt.figure(figsize=[9,6])
+sns.countplot(x="Rating", hue="Recommended IND",data=df)
+plt.title('Numbers of Rating by Recimmended IND')
+plt.ylabel("Count")
+plt.show()
+
+# The Not recommend Portion
+dislike = df['Recommended IND'].value_counts()[0]/(df['Recommended IND'].value_counts()[0]+df['Recommended IND'].value_counts()[1])
+print('The Not recommend Portion in this datset is : '+str(dislike))
+
+plt.figure(figsize = ((8,6)))
+recommended = df[df['Recommended IND'] ==1]
+not_recommended = df[df['Recommended IND']==0]
+sns.countplot(x=recommended['Department Name'], order=df["Department Name"].value_counts().index,alpha=0.8, label = 'Recommended')
+sns.countplot(x=not_recommended['Department Name'],order = df["Department Name"].value_counts().index,color= 'green',label='Not recommended')
+plt.xticks(rotation=45)
+plt.legend(loc= 'upper right')
+plt.title('Recommendation Distribution in Department Name')
+plt.show()
+
+plt.figure(figsize = ((16,9)))
+sns.countplot(x=recommended['Class Name'], order=df["Class Name"].value_counts().index,alpha=0.8, label = 'Recommended')
+sns.countplot(x=not_recommended['Class Name'],order = df["Class Name"].value_counts().index,color= 'green',label='Not recommended')
+plt.xticks(rotation=45)
+plt.legend(loc= 'upper right')
+plt.title('Recommendation Distribution in Class Name')
+plt.show()
+
+# reviw length in rating
+rating = df.groupby(['Rating'])['Character Count'].count()
+rating
+
+# review length distribution on Rating
+df.groupby('Rating')['Character Count'].plot(kind = 'density',alpha=0.6)
+plt.legend()
+plt.xlabel('character count')
+plt.title('character count distribution on Rating')
+plt.show()
+
+# review length distribution on Recommendation
+df.groupby('Recommended IND')['Character Count'].plot(kind = 'hist',alpha = 0.6)
+plt.legend()
+plt.xlabel('character count')
+plt.title('character count Distribution on Recommendation')
+plt.show()
+
+# sentiment analysis
+df.groupby('Sentiment')['Polarity Score'].plot(kind = 'hist',alpha=0.5)
+plt.legend()
+plt.title('Polarity Distribution on Sentiment')
+plt.xlabel('Polarity')
+plt.show()
+
+df['Filtered Review'] = df['Filtered Review'].apply(lambda x: ' '.join(x))
+
+# initialize the vectorizer
+count = CountVectorizer(stop_words='english',min_df=0.005,ngram_range=(1,2))
+count.fit(df['Filtered Review'])
+len(count.vocabulary_)
+
+#transform the document into a bag of words
+bag_of_words = count.transform(df['Filtered Review'])
+
+# check the top 20 most common terms
+occ = np.asarray(bag_of_words.sum(axis=0)).ravel().tolist()
+counts_df = pd.DataFrame({'term': count.get_feature_names_out(), 'occurrences': occ})
+count_top_20 = counts_df.sort_values(by='occurrences', ascending=False).head(20)
+
+count_top_20.columns
+
+# plot the top 20 most common terms
+fig, axes= plt.subplots(nrows=1, ncols=1,figsize=(12,6))
+count_top_20.plot(ax=axes,kind='bar',x='term')
+plt.xticks(rotation=60)
+plt.title('Top 20 Most Common Words')
+plt.show()
+
+# use the TfidfTransformer to calculate the weights for each term
+transformer = TfidfTransformer()
+transformed_weights = transformer.fit_transform(bag_of_words)
+
+# check the top 20 most common terms by average ti-idf weight
+weights = np.asarray(transformed_weights.mean(axis=0)).ravel().tolist()
+weights_df = pd.DataFrame({'term': count.get_feature_names_out(), 'weight': weights})
+weight_top_20= weights_df.sort_values(by='weight', ascending=False).head(20)
+
+# plot the top 20 most common terms by average ti-idf weight
+fig, axes= plt.subplots(nrows=1, ncols=1,figsize=(12,6))
+weight_top_20.plot(ax=axes,kind='bar',x='term')
+plt.xticks(rotation=60)
+plt.title('Top 20 Most Common Words By Average ti-idf Weight')
+plt.show()
+
+# setup X,y value
+text= df['Review Text']
+y = df['Recommended IND']
+
+# train-test split the data and fit-transform the X value to ti-idf vectorizer
+text_train, text_test, y_train, y_test = train_test_split(text, y, test_size=0.33, random_state=42)
+vectorizer = TfidfVectorizer(stop_words='english',min_df=0.005,ngram_range=(1,2))
+X_train = vectorizer.fit_transform(text_train)
+X_test = vectorizer.transform(text_test)
+
+# GridSearch
+naive_gird = {'alpha':[.1, 1, 5, 10, 50]}
+classifier = MultinomialNB()
+classifier=GridSearchCV(classifier, naive_gird,scoring = "accuracy",cv = 5)
+classifier.fit(X_train, y_train)
+print('best parameter:{}'.format(classifier.best_params_),'best score: {}'.format(classifier.best_score_))
+
+# fit the data with best model
+classifier = MultinomialNB(**classifier.best_params_)
+classifier.fit(X_train, y_train)
+
+# confusion_matrix
+ConfusionMatrixDisplay.from_predictions(y_test, classifier.predict(X_test), normalize='true')
+plt.show()
+
+# classification report
+print(classification_report(y_test, classifier.predict(X_test)))
+
+# GirdSearch
+logreg_gird = {'C':[.1, 1, 5, 10]}
+logreg = LogisticRegression()
+logreg = GridSearchCV(logreg, logreg_gird,scoring = "accuracy",cv = 5)
+logreg.fit(X_train, y_train)
+print('best parameter:{}'.format(logreg.best_params_),'best score:{}'.format(logreg.best_score_))
+
+# fit the data with best model
+logreg = LogisticRegression(**logreg.best_params_)
+logreg.fit(X_train, y_train)
+
+# Confusion Matrix
+ConfusionMatrixDisplay.from_predictions(y_test, logreg.predict(X_test), normalize='true')
+plt.show()
+
+# classification report
+print(classification_report(y_test, logreg.predict(X_test)))
+
+#GirdSearch
+random_gird={'max_depth':[10,30,50,70],
+             'min_samples_leaf':[1,2,4,6],
+              'max_features':['sqrt','log2']}
+model_rf = RandomForestClassifier()
+model_rf = GridSearchCV(model_rf, random_gird,scoring = "accuracy",cv = 5)
+
+model_rf.fit(X_train, y_train)
+print('best parameter:{}'.format(model_rf.best_params_),'best score:{}'.format(model_rf.best_score_))
+
+# # fit the data with best model
+model_rf = RandomForestClassifier(**model_rf.best_params_, n_estimators=500)
+model_rf.fit(X_train,y_train)
+
+# Confusion Matrix
+ConfusionMatrixDisplay.from_predictions(y_test, model_rf.predict(X_test), normalize='true')
+plt.show()
+
+# classification report
+print(classification_report(y_test, model_rf.predict(X_test)))
+
+# load JS visualization code to notebook
+
+
+# explain the model's predictions using SHAP values
+explainer = shap.LinearExplainer(logreg,X_train)
+shap_values = explainer.shap_values(X_test)
+
+# put all the features in a dataframe
+new_df = pd.DataFrame(X_test.toarray(),columns = vectorizer.get_feature_names_out())
+
+# summarize the effects of all the features
+shap.summary_plot(shap_values,new_df)
+
+# make a pipeline for vectorizer and logistic regression classifier
+pipeline = make_pipeline(vectorizer,logreg)
+
+# explain the model's predictions using LIME values
+lime_explainer = LimeTextExplainer(bow=False,class_names=[0,1])
+for idx in(14,41,56,58,61,67,78,103,107,121,125,141,142,148):
+    exp = lime_explainer.explain_instance(text_test.iloc[idx], pipeline.predict_proba, num_features=8)
+    print('True class: %s' % y_test.iloc[idx])
+    print(exp.as_list())
+    exp.save_to_file('lime_explanation_%d.html' % idx)
+
+

@@ -1,5 +1,9 @@
 # Customer Feedback Analyser: Women's Clothing Reviews
 
+[![Open the live demo](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://clothing-review-analyser.streamlit.app/)
+
+**▶ Live demo: [clothing-review-analyser.streamlit.app](https://clothing-review-analyser.streamlit.app/)**. Paste a review and see the prediction and the words behind it.
+
 Predict from a customer's review whether they would **recommend** the product, and explain *why*.
 The focus is on catching **unhappy customers**, so that a business can follow up with them and find problem products.
 

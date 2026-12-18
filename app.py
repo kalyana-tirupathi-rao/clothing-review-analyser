@@ -4,8 +4,9 @@ Review Recommendation Predictor: demo app.
 Paste a clothing review and the model predicts whether the customer would
 recommend the product, and highlights which words drove that decision (LIME).
 
-Run:  python train_model.py      (once, creates review_model.joblib)
-      streamlit run app.py
+Run:  streamlit run app.py
+(Uses review_model.joblib from train_model.py; if it is missing or cannot be
+loaded, the app trains the same model itself on start-up.)
 """
 import os
 
@@ -25,10 +26,37 @@ EXAMPLES = {
 st.set_page_config(page_title='Review Recommendation Predictor', page_icon='🛍️', layout='centered')
 
 
-@st.cache_resource
+DATA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Womens Clothing E-Commerce Reviews.csv')
+
+
+def train_fallback_model():
+    """Train the final model directly (a few seconds) with the settings train_model.py selected:
+    TF-IDF -> SMOTE -> Naive Bayes (alpha=50), cut-off 0.55. Used if the saved model is missing or
+    cannot be loaded, e.g. on a server with different library versions."""
+    from imblearn.over_sampling import SMOTE
+    from imblearn.pipeline import Pipeline
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.model_selection import train_test_split
+    from sklearn.naive_bayes import MultinomialNB
+
+    df = pd.read_csv(DATA_PATH)
+    text = (df['Title'].fillna('') + '. ' + df['Review Text'].fillna('')).str.strip(' .')
+    text_train, _, y_train, _ = train_test_split(text, df['Recommended IND'], test_size=0.33, random_state=42)
+    model = Pipeline([
+        ('tfidf', TfidfVectorizer(stop_words='english', min_df=0.005, ngram_range=(1, 2))),
+        ('smote', SMOTE(random_state=42)),
+        ('clf', MultinomialNB(alpha=50)),
+    ]).fit(text_train, y_train)
+    return model, 0.55
+
+
+@st.cache_resource(show_spinner='Loading the model...')
 def load_model():
-    bundle = joblib.load(MODEL_PATH)
-    return bundle['model'], bundle['threshold']
+    try:
+        bundle = joblib.load(MODEL_PATH)
+        return bundle['model'], bundle['threshold']
+    except Exception:
+        return train_fallback_model()
 
 
 def predict(model, threshold, texts):
@@ -39,10 +67,6 @@ def predict(model, threshold, texts):
 st.title('🛍️ Review Recommendation Predictor')
 st.write('Paste a customer review of a clothing item. The model predicts whether the customer would '
          '**recommend** the product and shows which words drove the decision.')
-
-if not os.path.exists(MODEL_PATH):
-    st.error('Model file not found. Run `python train_model.py` first, then reload this page.')
-    st.stop()
 
 model, threshold = load_model()
 

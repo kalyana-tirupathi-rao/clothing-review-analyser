@@ -1,13 +1,16 @@
-pandas
-numpy
-matplotlib
-seaborn
-scikit-learn
-imbalanced-learn
-nltk
-textblob
-shap
-lime
-joblib
-streamlit
-jupyter
+# Pinned to the versions the saved model (review_model.joblib) was built with
+streamlit==1.68.0
+scikit-learn==1.6.1
+imbalanced-learn==0.14.2
+lime==0.2.0.1
+joblib==1.4.2
+pandas==2.2.3
+numpy==2.4.6
+scipy==1.15.1
+
+# Needed for the full analysis (cloth.py / notebook)
+matplotlib==3.10.0
+seaborn==0.13.2
+nltk==3.10.4
+textblob==0.20.1
+shap==0.51.0

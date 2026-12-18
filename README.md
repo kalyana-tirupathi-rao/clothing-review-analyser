@@ -70,12 +70,15 @@ They scored high accuracy mostly by predicting "recommended".
 ```bash
 pip install -r requirements.txt
 
+# Demo app (opens in your browser)
+streamlit run app.py
+
 # Full analysis (about 20 minutes, mostly the Random Forest grid search)
+pip install jupyter
 jupyter notebook Clothing_Review_Analysis.ipynb      # or: python cloth.py
 
-# Demo app
-python train_model.py        # once: trains and saves the model
-streamlit run app.py         # opens in your browser
+# Optional: retrain and re-save the demo's model (about 1 minute)
+python train_model.py
 ```
 
 ## Possible next steps
